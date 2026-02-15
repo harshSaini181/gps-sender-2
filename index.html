@@ -15,10 +15,10 @@
         button:disabled { background-color: #cccccc; cursor: not-allowed; }
         .btn-delete { background-color: #dc3545; }
         #status { margin-top: 20px; padding: 10px; border: 1px solid #ddd; background: white; border-radius: 5px; color: #555; }
+        #gpsStatus { margin-top: 10px; font-weight: bold; color: #007bff; } /* NEW: Dedicated GPS text */
         .error { color: red; }
         .success { color: green; font-weight: bold; }
         
-        /* New styling for the inputs */
         .input-group { margin-top: 20px; padding: 15px; background: white; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); display: none; }
         input[type="text"] { padding: 10px; margin: 5px; width: 80px; border: 1px solid #ccc; border-radius: 4px; font-size: 16px; }
     </style>
@@ -29,7 +29,10 @@
     <p>Make sure your Pi script is running first!</p>
     
     <button id="connectBtn" onclick="connectAndStart()">🚀 Connect to Pi</button>
+    
     <div id="status">Status: Waiting for user...</div>
+    
+    <div id="gpsStatus"></div> 
 
     <div id="dataControls" class="input-group">
         <h3>Manual Data Entry</h3>
@@ -67,9 +70,8 @@
                 const service = await server.getPrimaryService(SERVICE_UUID);
                 gpsCharacteristic = await service.getCharacteristic(CHAR_UUID);
 
-                log("✅ Connected! GPS is running.", "success");
+                log("✅ Connected! Waiting for GPS lock...", "success");
                 
-                // Show the inputs and buttons now that we are connected
                 document.getElementById('dataControls').style.display = 'block';
                 document.getElementById('connectBtn').style.display = 'none';
 
@@ -83,33 +85,33 @@
             }
         }
 
-        // 1. Sends GPS Data automatically
+        // --- UPDATED: Now shows visual feedback on the phone! ---
         async function sendPosition(position) {
             if (!gpsCharacteristic) return;
             const lat = position.coords.latitude.toFixed(5);
             const lon = position.coords.longitude.toFixed(5);
             
-            // Add the GPS prefix
+            // 1. Update the phone screen so YOU know it's working
+            document.getElementById('gpsStatus').innerText = `📍 Live GPS: ${lat}, ${lon}`;
+            
+            // 2. Send the data to the Pi with the GPS| prefix
             sendBLEString(`GPS|${lat},${lon}`);
         }
 
-        // 2. Sends the 3 inputs manually
         function sendManualData() {
             const freq = document.getElementById('inFreq').value || "0";
             const power = document.getElementById('inPower').value || "0";
             const bearing = document.getElementById('inBearing').value || "0";
             
-            // Add the DATA prefix
             sendBLEString(`DATA|${freq},${power},${bearing}`);
+            log("✅ Manual Data Sent!", "success"); // Visual feedback for manual send
         }
 
-        // 3. Sends the Delete Command
         function sendDeleteCommand() {
-            // Add the CMD prefix
             sendBLEString(`CMD|DELETE`);
+            log("🗑️ Delete Command Sent!", "error"); // Visual feedback for delete
         }
 
-        // Core sender function
         async function sendBLEString(dataString) {
             if (!gpsCharacteristic) return;
             try {
