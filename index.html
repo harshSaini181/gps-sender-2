@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GPS & Data Sender</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; text-align: center; padding: 20px; background-color: #f4f4f9; }
+        h2 { color: #333; }
+        button { 
+            background-color: #007bff; color: white; border: none; padding: 12px 24px; 
+            text-align: center; font-size: 16px; margin: 5px; cursor: pointer; border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        button:disabled { background-color: #cccccc; cursor: not-allowed; }
+        .btn-delete { background-color: #dc3545; }
+        #status { margin-top: 20px; padding: 10px; border: 1px solid #ddd; background: white; border-radius: 5px; color: #555; }
+        .error { color: red; }
+        .success { color: green; font-weight: bold; }
+        
+        /* New styling for the inputs */
+        .input-group { margin-top: 20px; padding: 15px; background: white; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); display: none; }
+        input[type="text"] { padding: 10px; margin: 5px; width: 80px; border: 1px solid #ccc; border-radius: 4px; font-size: 16px; }
+    </style>
+</head>
+<body>
+
+    <h2>📡 Pi Controller</h2>
+    <p>Make sure your Pi script is running first!</p>
+    
+    <button id="connectBtn" onclick="connectAndStart()">🚀 Connect to Pi</button>
+    <div id="status">Status: Waiting for user...</div>
+
+    <div id="dataControls" class="input-group">
+        <h3>Manual Data Entry</h3>
+        <input type="text" id="inFreq" placeholder="Freq">
+        <input type="text" id="inPower" placeholder="Power">
+        <input type="text" id="inBearing" placeholder="Bearing">
+        <br><br>
+        <button onclick="sendManualData()">Send</button>
+        <button class="btn-delete" onclick="sendDeleteCommand()">Delete</button>
+    </div>
+
+    <script>
+        const SERVICE_UUID = '12345678-1234-5678-1234-56789abcdef0';
+        const CHAR_UUID    = '12345678-1234-5678-1234-56789abcdef1';
+        const DEVICE_NAME  = 'Pi_GPS_Receiver';
+
+        let gpsCharacteristic;
+
+        function log(text, type = '') {
+            const statusDiv = document.getElementById('status');
+            statusDiv.innerHTML = text;
+            statusDiv.className = type;
+        }
+
+        async function connectAndStart() {
+            try {
+                log("🔍 Scanning for Pi...", "normal");
+                const device = await navigator.bluetooth.requestDevice({
+                    filters: [{ name: DEVICE_NAME }],
+                    optionalServices: [SERVICE_UUID] 
+                });
+
+                log("🔗 Connecting to Pi...", "normal");
+                const server = await device.gatt.connect();
+                const service = await server.getPrimaryService(SERVICE_UUID);
+                gpsCharacteristic = await service.getCharacteristic(CHAR_UUID);
+
+                log("✅ Connected! GPS is running.", "success");
+                
+                // Show the inputs and buttons now that we are connected
+                document.getElementById('dataControls').style.display = 'block';
+                document.getElementById('connectBtn').style.display = 'none';
+
+                if (navigator.geolocation) {
+                    navigator.geolocation.watchPosition(sendPosition, (err) => log("❌ GPS Error: " + err.message, "error"), {
+                        enableHighAccuracy: true, timeout: 5000, maximumAge: 0
+                    });
+                }
+            } catch (error) {
+                log("❌ Error: " + error, "error");
+            }
+        }
+
+        // 1. Sends GPS Data automatically
+        async function sendPosition(position) {
+            if (!gpsCharacteristic) return;
+            const lat = position.coords.latitude.toFixed(5);
+            const lon = position.coords.longitude.toFixed(5);
+            
+            // Add the GPS prefix
+            sendBLEString(`GPS|${lat},${lon}`);
+        }
+
+        // 2. Sends the 3 inputs manually
+        function sendManualData() {
+            const freq = document.getElementById('inFreq').value || "0";
+            const power = document.getElementById('inPower').value || "0";
+            const bearing = document.getElementById('inBearing').value || "0";
+            
+            // Add the DATA prefix
+            sendBLEString(`DATA|${freq},${power},${bearing}`);
+        }
+
+        // 3. Sends the Delete Command
+        function sendDeleteCommand() {
+            // Add the CMD prefix
+            sendBLEString(`CMD|DELETE`);
+        }
+
+        // Core sender function
+        async function sendBLEString(dataString) {
+            if (!gpsCharacteristic) return;
+            try {
+                const encoder = new TextEncoder();
+                await gpsCharacteristic.writeValue(encoder.encode(dataString));
+                console.log("Sent: " + dataString);
+            } catch (err) {
+                console.error("Send failed: " + err);
+            }
+        }
+    </script>
+</body>
+</html>
