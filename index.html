@@ -61,7 +61,7 @@
             try {
                 log("🔍 Scanning for Pi...", "normal");
                 const device = await navigator.bluetooth.requestDevice({
-                    filters: [{ name: DEVICE_NAME }],
+                    acceptAllDevices: true,
                     optionalServices: [SERVICE_UUID] 
                 });
 
